@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Sign-in return</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 30rem; margin: 12vh auto; padding: 0 1.25rem; color: #222; background: #fff; }
+  h1 { font-size: 1.25rem; }
+  input { width: 100%; box-sizing: border-box; padding: .55rem; font: 13px monospace; }
+  button, a.btn { display: inline-block; margin-top: .75rem; padding: .5rem 1rem; border: 1px solid #888; border-radius: 6px; background: #f4f4f4; color: #222; text-decoration: none; cursor: pointer; font: inherit; }
+  [hidden] { display: none; }
+  @media (prefers-color-scheme: dark) { body { color: #eee; background: #191919; } button, a.btn { color: #eee; background: #2a2a2a; } }
+</style>
+</head>
+<body>
+<h1 id="title">Returning to Thymer</h1>
+<p id="msg">One moment.</p>
+<p><a id="open" class="btn" hidden>Open Thymer</a></p>
+<div id="fallback" hidden>
+  <p>If Thymer did not pick this up, copy this and paste it into the plugin's settings.</p>
+  <input id="code" readonly>
+  <button id="copy" type="button">Copy</button>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var code = q.get('code') || '';
+  var error = q.get('error') || '';
+  var state = q.get('state') || '';
+  var full = location.search;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+
+  function el(id) { return document.getElementById(id); }
+  var info = null;
+  try { info = JSON.parse(atob(state.replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) {}
+  // Only ever hand the code back to a Thymer workspace.
+  var host = info && typeof info.h === 'string' && /^([a-z0-9-]+\.)?thymer\.com$/i.test(info.h) ? info.h : '';
+
+  if (!code && !error) { el('title').textContent = 'Nothing to do here'; el('msg').textContent = 'This page only finishes a sign-in.'; return; }
+  if (error) { el('title').textContent = 'Sign-in was not completed'; el('msg').textContent = 'Google returned: ' + error + '. You can close this window and try again.'; }
+
+  if (code) {
+    el('fallback').hidden = false;
+    el('code').value = full;
+    el('copy').onclick = function () {
+      el('code').select();
+      if (navigator.clipboard) navigator.clipboard.writeText(full); else document.execCommand('copy');
+      el('copy').textContent = 'Copied';
+    };
+  }
+  if (!host) { if (code) el('msg').textContent = 'Copy the text below into the plugin.'; return; }
+
+  if (info.d) {
+    var p = new URLSearchParams({ action: 'gtasks-oauth', code: code, state: state, error: error });
+    var url = 'thymer://' + host + '/plugin-action?' + p.toString();
+    el('open').href = url;
+    el('open').hidden = false;
+    if (code) el('msg').textContent = 'Opening the Thymer app.';
+    location.href = url;
+  } else if (window.opener) {
+    window.opener.postMessage({ type: 'gtasks-oauth', code: code, state: state, error: error }, 'https://' + host);
+    if (code) { el('title').textContent = 'Sent to Thymer'; el('msg').textContent = 'You can close this window once Thymer shows you as connected.'; }
+  } else if (code) {
+    el('msg').textContent = 'Copy the text below into the plugin.';
+  }
+})();
+</script>
+</body>
+</html>
